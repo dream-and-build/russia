@@ -69,7 +69,7 @@ function ownerOrders(v) {
 }
 
 /* ---------- шапка и переходы ---------- */
-function drawHeader() { const c = Co.get(); $('#cab span').textContent = c ? c.name : 'Для компаний'; }
+function drawHeader() { const c = Co.get(); $('#cab span').textContent = c ? c.name : 'Компаниям'; }
 function route() {
   closeModal(); const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), seg = path.split('/').filter(Boolean).map(decodeURIComponent);
   document.title = 'Меланжист: спецодежда, обувь и средства защиты'; view().onclick = view().onchange = view().onsubmit = null;
