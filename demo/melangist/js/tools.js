@@ -15,13 +15,14 @@ PAGES.fit = (a, q) => {
   let tr = null; try { tr = JSON.parse(sessionStorage.getItem('mel.try')); } catch { } sessionStorage.removeItem('mel.try');
   const e = tr?.e || { ...DEF, ...Store.get('me', {}) }, j = q.get('job'); if (JOBS[j] && !tr) Object.assign(e, jobPerson(j));
   document.title = 'Оденьте сотрудника';
-  view().innerHTML = `<div class="wrap page"><h1>Оденьте сотрудника</h1><p class="lead">Укажите профессию и размеры, потом листайте вещи стрелками: влево дешевле, вправо дороже.</p><div class="who" id="who">${personFields(e)}</div><div id="dr"></div>
+  view().innerHTML = `<div class="wrap page"><h1>Оденьте сотрудника</h1><p class="lead">Укажите профессию и размеры, потом отметьте галочкой, как одеть. Любую вещь можно поменять стрелками: влево дешевле, вправо дороже.</p><div class="who" id="who">${personFields(e)}</div><div id="dr"></div>
    <div class="dact"><button class="btn big" id="tocart">Комплект в корзину</button><button class="btn big ghost" id="topeople">Добавить в список сотрудников</button></div>
    <p class="note">Подбор ориентировочный. Сверьте комплект с нормами выдачи и оценкой рисков на вашем предприятии. Одежду для работ под напряжением подбирает менеджер.</p></div>`;
-  const who = $('#who'), d = new Dresser($('#dr'), { e, season: tr?.s || 'л', fit: tr?.f, mode: tr ? '' : 'pop', focus: tr?.z || 'top', logo: Co.get()?.logo });
-  who.onchange = ev => { if (ev.target.name === 'job') { const n = jobPerson(ev.target.value); if (FEM.includes(n.job) !== FEM.includes(e.job)) { Object.assign(e, n); who.innerHTML = personFields(e); } } readPerson(who, e); Store.set('me', { ...e }); d.redress(d.mode || 'pop'); };
-  $('#tocart').onclick = () => { Object.values(d.fit).forEach(it => addCart(it.id, it.z)); saveCart(); toast('Комплект добавлен в корзину', ['Открыть корзину', '#/cart']); };
-  $('#topeople').onclick = () => { const x = { ...e, id: '', name: '', fit: { [d.season]: d.fit } }; if (!Co.get()) { sessionStorage.setItem('mel.new', JSON.stringify(x)); location.hash = '#/company'; } else personForm(x); };
+  const key = s => e.job + s, mine = { get: s => ownOf({ ...e, own: { [s]: Store.get('own', {})[key(s)] } }, s), set: (s, f) => Store.set('own', { ...Store.get('own', {}), [key(s)]: f }) };
+  const who = $('#who'), d = new Dresser($('#dr'), { e, season: tr?.s || 'л', fit: tr?.f, mode: tr ? '' : 'pop', own: mine, focus: tr?.z || 'top', logo: Co.get()?.logo });
+  who.onchange = ev => { const job = ev.target.name === 'job'; if (job) { const n = jobPerson(ev.target.value); if (FEM.includes(n.job) !== FEM.includes(e.job)) { Object.assign(e, n); who.innerHTML = personFields(e); } } readPerson(who, e); Store.set('me', { ...e }); d.refresh(job); };
+  $('#tocart').onclick = () => { Object.values(d.fit).forEach(it => addCart(it.id, it.z)); saveCart(); if (!mine.get(d.season)) { mine.set(d.season, d.fit); d.draw(); } toast('Комплект добавлен в корзину', ['Открыть корзину', '#/cart']); };
+  $('#topeople').onclick = () => { const x = { ...e, id: '', name: '', fit: { [d.season]: d.fit }, m: { [d.season]: { m: d.mode, st: d.stock } }, ...(d.mode === 'own' ? { own: { [d.season]: d.fit } } : {}) }; if (!Co.get()) { sessionStorage.setItem('mel.new', JSON.stringify(x)); location.hash = '#/company'; } else personForm(x); };
 };
 
 /* ---------- корзина и КП ---------- */
@@ -46,9 +47,15 @@ PAGES.cart = () => {
   v.onchange = e => { if (e.target.matches('.ci input')) { CART[e.target.dataset.i].n = Math.max(0, parseInt(e.target.value) || 0); keep(); } };
   v.onsubmit = e => { e.preventDefault(); const f = e.target; if (f.t.value.replace(/\D/g, '').length < 10) return toast('Проверьте номер телефона'); placeOrder({ who: f.n.value, phone: f.t.value, way: f.d.value, note: f.c.value }); };
 };
+/* заказанный комплект становится своим вариантом человека, если своего у него ещё нет */
+function rememberOrdered(items) {
+  const c = Co.get(); if (!c) return;
+  for (const e of c.people) for (const s of ['л', 'з']) { const l = Object.values(e.fit?.[s] || {}); if (l.length && !e.own?.[s] && l.every(it => items.some(x => x.id === it.id && String(x.z) === String(it.z) && x.who.includes(e.name)))) e.own = { ...e.own, [s]: e.fit[s] }; }
+  Co.set(c);
+}
 function placeOrder(x) {
   const o = Store.get('orders', []), id = 'М-' + (1001 + o.length); o.unshift({ id, date: today(), sum: cartSum(), items: CART, state: 'Новая', ...x }); Store.set('orders', o);
-  const s = Store.get('sold', {}); CART.forEach(c => s[c.id] = (s[c.id] || 0) + c.n); Store.set('sold', s); CART = []; saveCart();
+  const s = Store.get('sold', {}); CART.forEach(c => s[c.id] = (s[c.id] || 0) + c.n); Store.set('sold', s); rememberOrdered(CART); CART = []; saveCart();
   view().innerHTML = `<div class="wrap page"><div class="empty"><h1>Заявка ${id} записана</h1><p>Это макет сайта, поэтому менеджеру она не ушла. Её видно в панели владельца. На рабочем сайте заявка сразу попадёт к менеджеру.</p><div class="row"><a class="btn big" href="#/owner/orders">Открыть панель владельца</a><a class="btn big ghost" href="#/">На главную</a></div></div></div>`; scrollTo(0, 0);
 }
 const orderRows = l => [['№', 'Артикул', 'Наименование', 'Размер', 'Рост', 'Количество', 'Цена, ₽', 'Сумма, ₽', 'Наличие'], ...l.map((c, i) => { const { p, z, q } = line(c); return [i + 1, p.a, p.n, z[0], z[1], c.n, price(p), price(p) * c.n, q >= c.n ? 'В наличии' : q > 0 ? `${q} в наличии, ${c.n - q} под заказ` : 'Под заказ']; }), ['', '', 'Итого', '', '', l.reduce((a, c) => a + c.n, 0), '', l.reduce((a, c) => a + price(BY.get(c.id)) * c.n, 0), '']];

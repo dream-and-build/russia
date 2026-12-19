@@ -41,7 +41,7 @@ PAGES[''] = () => {
   <section class="band"><div class="wrap"><h2>Закупка на весь штат без переписки по размерам</h2>
     <div class="flowg">
       <a href="#/company/import" class="fl"><div class="fv"><div class="sheet" aria-hidden="true">${rows.map((r, i) => `<div class="${i ? '' : 'h'}">${r.map(c => `<span>${c}</span>`).join('')}</div>`).join('')}</div></div><h3>Список из Excel или Word</h3><p>Колонки сайт узнаёт сам, а пропуски подсвечивает.</p></a>
-      <a href="#/company" class="fl"><div class="fv trio">${['welder', 'store', 'builder'].map(j => { const x = jf(j, 'л', 'pop'); return Fig.draw(look(x.e, x.f)); }).join('')}</div><h3>Каждый одет по профессии</h3><p>Экономно, по выбору покупателей или только из того, что есть на складе.</p></a>
+      <a href="#/company" class="fl"><div class="fv trio">${['welder', 'store', 'builder'].map(j => { const x = jf(j, 'л', 'pop'); return Fig.draw(look(x.e, x.f)); }).join('')}</div><h3>Каждый одет по профессии</h3><p>Галочкой: самый бюджетный, самый лучший, выбор клиентов или только то, что есть на складе.</p></a>
       <a href="#/company/order" class="fl"><div class="fv"><div class="kpm" aria-hidden="true"><b>Расчёт на 24 человека</b>${[['Костюмы', 92], ['Ботинки', 66], ['Перчатки', 30], ['Каски', 18]].map(t => `<div><span>${t[0]}</span><i style="width:${t[1]}%"></i></div>`).join('')}</div></div><h3>Сводный заказ и КП</h3><p>Размеры сложены по позициям. Можно скачать в Excel или распечатать.</p></a>
     </div></div></section>
 

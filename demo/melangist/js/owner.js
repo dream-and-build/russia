@@ -50,7 +50,7 @@ PAGES.owner = ([tab = '']) => {
 function ownerSales(v) {
   const draw = () => {
     const real = realSales(), z = ['top', 'legs', 'feet', 'hands', 'head', 'eyes'];
-    v.innerHTML = oTabs('sales') + `<div class="two top"><div><label class="drop xl" id="dz"><input type="file" accept=".xlsx,.csv,.txt,.ods"><b>Загрузить продажи</b><span>Таблица: артикул или наименование и количество</span></label><p class="note">По этим цифрам сайт собирает комплект «Выбор покупателей» и порядок в каталоге.</p>${real ? '<button class="lnk red" id="rs">Удалить загруженные продажи</button>' : ''}</div><div><h2>${real ? `Продажи загружены ${OV.salesDate}` : 'Сейчас порядок пробный'}</h2><p>${real ? 'Популярность считается по вашим данным.' : 'Прежний сайт не показывает продажи, поэтому популярность рассчитана условно: по цене и остаткам. Загрузите выгрузку, и она станет настоящей.'}</p></div></div>
+    v.innerHTML = oTabs('sales') + `<div class="two top"><div><label class="drop xl" id="dz"><input type="file" accept=".xlsx,.csv,.txt,.ods"><b>Загрузить продажи</b><span>Таблица: артикул или наименование и количество</span></label><p class="note">По этим цифрам сайт собирает комплект «Выбор клиентов» и порядок в каталоге.</p>${real ? '<button class="lnk red" id="rs">Удалить загруженные продажи</button>' : ''}</div><div><h2>${real ? `Продажи загружены ${OV.salesDate}` : 'Сейчас порядок пробный'}</h2><p>${real ? 'Популярность считается по вашим данным.' : 'Прежний сайт не показывает продажи, поэтому популярность рассчитана условно: по цене и остаткам. Загрузите выгрузку, и она станет настоящей.'}</p></div></div>
       ${z.map(k => { const l = ITEMS.filter(p => p.t === k).sort((a, b) => pop(b) - pop(a)).slice(0, 5); return `<h3>${ZONES[k]}</h3><div class="toplist">${l.map(p => `<a href="#/p/${p.id}">${pic(p)}<span>${esc(p.n)}${real ? `<small>${pl(OV.sales[p.id] || 0, 'штука', 'штуки', 'штук')}</small>` : ''}</span></a>`).join('')}</div>`; }).join('')}`;
     const up = f => readTable(f, rows => {
       const h = heads(rows, { art: /артик|^код/, name: /наимен|товар|номенкл/, qty: /кол-?\s?во|количеств|продан|шт/ }); if (!h || !('qty' in h.m)) return modal('<h2>Не хватает колонок</h2><p>Нужны «Артикул» или «Наименование» и «Количество».</p><button class="btn" onclick="closeModal()">Понятно</button>');
@@ -71,7 +71,7 @@ function ownerOrders(v) {
 /* ---------- шапка и переходы ---------- */
 function drawHeader() { const c = Co.get(); $('#cab span').textContent = c ? c.name : 'Компаниям'; }
 function route() {
-  closeModal(); const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), seg = path.split('/').filter(Boolean).map(decodeURIComponent);
+  closeModal(); if ($('#toast button')) $('#toast').classList.remove('on'); const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), seg = path.split('/').filter(Boolean).map(decodeURIComponent);
   document.title = 'Меланжист: спецодежда, обувь и средства защиты'; view().onclick = view().onchange = view().onsubmit = null;
   (PAGES[seg[0] || ''] || PAGES.none)(seg.slice(1), new URLSearchParams(qs || ''));
   document.body.classList.remove('menu'); $('#sug').hidden = true; drawBadges();

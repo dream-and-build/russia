@@ -183,9 +183,28 @@ const SORT = {
   cheap: (a, b) => price(a.p) - price(b.p), best: (a, b) => price(b.p) - price(a.p), pop: (a, b) => pop(b.p) - pop(a.p)
 };
 const MODES = {
-  cheap: ['Экономный', 'Самое недорогое, что подходит'], pop: ['Выбор покупателей', 'То, что берут чаще всего'],
-  best: ['Максимальный', 'Лучшее в каждой позиции'], now: ['Из наличия', 'Можно забрать со склада']
+  now: ['Из наличия', 'Можно забрать со склада'], cheap: ['Самый бюджетный', 'Самое недорогое, что подходит'],
+  best: ['Самый лучший', 'Старшие модели в каждой позиции'], pop: ['Выбор клиентов', 'То, что берут чаще всего'],
+  own: ['Свой вариант', 'Собрали или заказывали раньше']
 };
+const STYLES = ['cheap', 'best', 'pop'];
+/* Галочка. «Из наличия» сочетается с остальными, прочие заменяют друг друга */
+const tick = (k, on, sum, small, off) => `<button role="checkbox" aria-checked="${!!on}" data-do="mode" data-mode="${k}" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}><i class="cb" aria-hidden="true"></i><span>${MODES[k][0]}</span><b>${sum}</b><small>${small}</small></button>`;
+/* новое состояние галочек после нажатия на k */
+const flipTick = (m, st, k) => k === 'now' ? (st ? { m: STYLES.includes(m) ? m : '', st: false } : { m: STYLES.includes(m) ? m : '', st: true }) : k === 'own' ? { m: m === 'own' ? '' : 'own', st: false } : { m: m === k ? '' : k, st };
+/* Свой вариант хранит товары и размеры. Если размеры человека изменились, вещи остаются те же, а размер берётся новый */
+const refitTo = (fit, e) => { const f = {}; for (const [z, it] of Object.entries(fit || {})) { const p = BY.get(it.id), s = p && sizeFor(p, e); if (s) f[z] = { id: p.id, z: s.z[3] }; } return f; };
+const sameFit = (a, b) => { const k = f => Object.entries(f || {}).map(([z, it]) => z + it.id).sort().join(); return k(a) === k(b); };
+const ownOf = (e, s) => { const f = refitTo(e.own?.[s], e); return Object.keys(f).length ? f : null; };
+function setFit(e, s, fit, m = '', st = false) {
+  e.fit = { ...e.fit, [s]: fit }; e.m = { ...e.m, [s]: { m, st } };
+  if (m === 'own') e.own = { ...e.own, [s]: fit };
+}
+/* подбирает заново теми же галочками, например когда изменили размер */
+function refit(e, s) {
+  const { m = '', st = false } = e.m?.[s] || {};
+  if (m === 'own' || !m && !st) setFit(e, s, refitTo(e.fit?.[s], e), m, st); else setFit(e, s, dress(e, s, m || 'pop', { stock: st }), m, st);
+}
 /* собирает комплект: {top:{id,z},...} */
 function dress(e, season, mode, o = {}) {
   popJob = e.job || '';
@@ -270,6 +289,7 @@ function drawBadges() {
 }
 let tt;
 function toast(s, act) {
-  const t = $('#toast'); t.innerHTML = `<span>${esc(s)}</span>${act ? `<a href="${act[1]}">${esc(act[0])}</a>` : ''}`; t.classList.add('on');
+  const t = $('#toast'), fn = typeof act?.[1] === 'function'; t.innerHTML = `<span>${esc(s)}</span>${act ? fn ? `<button>${esc(act[0])}</button>` : `<a href="${act[1]}">${esc(act[0])}</a>` : ''}`; t.classList.add('on');
+  if (fn) $('button', t).onclick = () => { t.classList.remove('on'); act[1](); };
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200);
 }

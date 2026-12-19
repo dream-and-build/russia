@@ -2,13 +2,32 @@
 class Dresser {
   constructor(el, o) {
     Object.assign(this, { el, season: 'л', mode: 'pop', stock: false, compact: false, logo: '', focus: 'top' }, o);
-    this.fit = o.fit || dress(this.e, this.season, this.mode, { stock: this.stock });
+    this.mem = {}; this.fit = o.fit || dress(this.e, this.season, this.mode || 'pop', { stock: this.stock });
     el.classList.add('dresser'); if (this.compact) el.classList.add('mini');
     el.onclick = ev => this.click(ev); el.onkeydown = ev => this.key(ev); this.swipe(); this.draw();
   }
   zones() { const z = zonesFor(this.e, this.season); for (const k of Object.keys(this.fit)) if (!z.need.includes(k) && !z.opt.includes(k)) z.opt.push(k); return z; }
   list(z) { return choices(this.e, this.season, z, { stock: this.stock }).sort(SORT.cheap); }
-  redress(mode) { if (mode) this.mode = mode; const n = dress(this.e, this.season, this.mode, { stock: this.stock }); this.fit = n; this.changed(); }
+  /* надевает то, что отмечено галочками */
+  wear() {
+    const own = this.mode === 'own' && this.own?.get(this.season);
+    if (this.mode === 'own' && !own) this.mode = 'pop';
+    this.fit = own || dress(this.e, this.season, this.mode || 'pop', { stock: this.stock });
+  }
+  /* изменились данные человека: те же галочки, новые размеры */
+  refresh(newJob) {
+    this.mem = {}; if (newJob && !this.mode && !this.stock) this.mode = 'pop';
+    if (!this.mode && !this.stock) this.fit = refitTo(this.fit, this.e); else this.wear(); this.changed();
+  }
+  tick(k) {
+    const n = flipTick(this.mode, this.stock, k); this.mode = n.m; this.stock = n.st;
+    if (n.m || n.st) this.wear(); this.changed();
+  }
+  /* человек поменял вещь сам: галочки снимаются, набор становится своим вариантом */
+  manual() {
+    const s = this.season, old = this.mode !== 'own' && this.own?.get(s); this.mode = 'own'; this.stock = false; this.own?.set(s, this.fit); this.changed();
+    if (old && !sameFit(old, this.fit)) toast('Это теперь ваш свой вариант', ['Вернуть прежний', () => { this.own.set(s, old); if (this.season === s && this.mode === 'own') { this.fit = old; this.changed(); } else delete this.mem[s]; }]);
+  }
   changed() { this.draw(); this.onchange?.(this.fit); }
   step(z, d) {
     const l = this.list(z); if (!l.length) return;
@@ -20,9 +39,9 @@ class Dresser {
     this.fit = { ...this.fit, [z]: pack(x) }; this.focus = z; this.dir = z;
     if (z === 'top') {
       if (SUIT(x.p)) delete this.fit.legs;
-      else if (!this.fit.legs && (!had || SUIT(had)) && x.p.f.t !== 'robe' && x.p.f.t !== 'apron') { const l = choices(this.e, this.season, 'legs', { stock: this.stock }).sort(SORT[this.mode === 'now' ? 'pop' : this.mode]); if (l[0]) this.fit.legs = pack(l[0]); }
+      else if (!this.fit.legs && (!had || SUIT(had)) && x.p.f.t !== 'robe' && x.p.f.t !== 'apron') { const l = choices(this.e, this.season, 'legs', { stock: this.stock }).sort(SORT[this.mode] || SORT.pop); if (l[0]) this.fit.legs = pack(l[0]); }
     }
-    this.mode = ''; this.changed();
+    this.manual();
   }
   click(ev) {
     const b = ev.target.closest('[data-do]');
@@ -30,10 +49,13 @@ class Dresser {
       const z = b.dataset.zone, a = b.dataset.do;
       if (a === 'prev') this.step(z, -1); if (a === 'next') this.step(z, 1);
       if (a === 'add') { const l = this.list(z).sort(SORT.pop); if (l.length) this.put(z, l[0]); else toast('Для этих условий в каталоге нет подходящей вещи'); }
-      if (a === 'del') { delete this.fit[z]; this.fit = { ...this.fit }; this.mode = ''; this.changed(); }
-      if (a === 'mode') this.redress(b.dataset.mode);
-      if (a === 'stock') { this.stock = !this.stock; this.redress(this.mode || 'pop'); }
-      if (a === 'season') { this.season = b.dataset.season; this.onseason?.(this.season); this.fit = this.saved?.(this.season) || dress(this.e, this.season, this.mode || 'pop', { stock: this.stock }); this.changed(); }
+      if (a === 'del') { delete this.fit[z]; this.fit = { ...this.fit }; this.manual(); }
+      if (a === 'mode') { const k = b.dataset.mode; this.tick(k); $(`[data-mode="${k}"]`, this.el)?.focus({ preventScroll: true }); }
+      if (a === 'season' && b.dataset.season !== this.season) {
+        this.mem[this.season] = { fit: this.fit, mode: this.mode, stock: this.stock }; this.season = b.dataset.season; this.onseason?.(this.season);
+        const was = this.mem[this.season] || this.saved?.(this.season); if (was) Object.assign(this, was); else { if (!this.mode && !this.stock) this.mode = 'pop'; this.wear(); }
+        this.changed();
+      }
       if (a === 'all') this.picker(z);
       return;
     }
@@ -72,14 +94,16 @@ class Dresser {
     const { need, opt } = this.zones(), on = z => need.includes(z) || opt.includes(z), sum = fitSum(this.fit), n = Object.keys(this.fit).length;
     const col = a => a.filter(on).map(z => this.slot(z, need.includes(z))).join('');
     const late = Object.values(this.fit).filter(it => { const o = offer(it); return qty(o.p, o.z) < 1; }).length;
-    const modes = `<div class="modes" role="group" aria-label="Одеть автоматически">${Object.entries(MODES).map(([k, m]) => { const f = dress(this.e, this.season, k, { stock: this.stock }), ls = k === 'now' ? lost(this.e, this.season, f) : []; return `<button data-do="mode" data-mode="${k}" class="${this.mode === k ? 'on' : ''}" title="${m[1]}"><span>${m[0]}</span><b>${Object.keys(f).length ? rub(fitSum(f)) : 'нет'}</b>${ls.length ? `<small>нет: ${ls.map(z => ZONES[z].toLowerCase()).join(', ')}</small>` : ''}</button>`; }).join('')}</div>`;
+    const st = this.stock, style = STYLES.includes(this.mode) ? this.mode : 'pop', wh = dress(this.e, this.season, style, { stock: true }), no = lost(this.e, this.season, wh), own = this.own?.get(this.season);
+    const cost = f => Object.keys(f).length ? rub(fitSum(f)) : 'нет';
+    const modes = `<div class="modes${this.own ? ' five' : ''}" role="group" aria-label="Одеть автоматически">${tick('now', st, cost(wh), no.length ? 'нет: ' + no.map(z => ZONES[z].toLowerCase()).join(', ') : '')}${STYLES.map(k => tick(k, this.mode === k, cost(dress(this.e, this.season, k, { stock: st })), '')).join('')}${this.own ? tick('own', this.mode === 'own', own ? cost(own) : '–', own ? '' : 'появится, когда поменяете вещь', !own) : ''}</div>`;
     const seas = `<div class="seg" role="group" aria-label="Сезон">${[['л', 'Лето'], ['з', 'Зима']].map(([k, t]) => `<button data-do="season" data-season="${k}" class="${this.season === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     const fig = Fig.draw(look(this.e, this.fit, this.logo), this.season === 'з' ? 'cold' : '');
     const y = this.el.querySelector('.slots')?.scrollTop;
     this.el.innerHTML = this.compact
       ? `<div class="stage">${fig}<div class="hz">${['head', 'top', 'hands', 'feet'].map(z => `<div class="hzr ${z}"><button data-do="prev" data-zone="${z}" aria-label="${ZONES[z]}: дешевле">‹</button><button data-do="next" data-zone="${z}" aria-label="${ZONES[z]}: дороже">›</button></div>`).join('')}</div></div>
          <div class="minibar">${seas}<div class="sum"><small>${esc(JOBS[this.e.job].n)}, ${pl(n, 'вещь', 'вещи', 'вещей')}</small><b>${rub(sum)}</b></div></div>${modes}`
-      : `<div class="dtop">${seas}${modes}<label class="tgl"><input type="checkbox" data-do="stock" ${this.stock ? 'checked' : ''}><i></i>Только в наличии</label></div>
+      : `<div class="dtop">${seas}${modes}</div>
          <div class="dgrid"><div class="col l">${col(LEFT)}</div><div class="stage">${fig}<div class="tag"><small>${pl(n, 'вещь', 'вещи', 'вещей')} на сотрудника</small><b>${rub(sum)}</b><span class="${late ? 'wait' : 'ok'}">${late ? `${pl(late, 'вещь', 'вещи', 'вещей')} под заказ, до 10 рабочих дней` : 'Всё есть на складе'}</span></div></div><div class="col r">${col(RIGHT)}</div></div>`;
     this.dir = null;
   }

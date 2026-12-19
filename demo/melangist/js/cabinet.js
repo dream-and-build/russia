@@ -62,7 +62,7 @@ function signup(then) {
     <div class="sfig">${['builder', 'welder', 'road'].map(j => { const e = jobPerson(j); return Fig.draw(look(e, dress(e, 'л', 'pop'))); }).join('')}</div></div>`;
   const go = c => { c.logo ||= sessionStorage.getItem('mel.logo') || ''; sessionStorage.removeItem('mel.logo'); Co.set(c); drawHeader(); then(); scrollTo(0, 0); };
   $('#sf').onsubmit = e => { e.preventDefault(); const f = e.target; if (f.phone.value.replace(/\D/g, '').length < 10) return toast('Проверьте номер телефона'); go({ name: f.name.value.trim(), phone: f.phone.value, inn: f.inn.value, people: [] }); };
-  $('#demo').onclick = () => { const p = toPeople(detect(IO.text(SAMPLE))); p.forEach(e => e.fit = { 'л': dress(e, 'л', 'pop'), 'з': dress(e, 'з', 'pop') }); go({ name: 'ООО «Пример»', phone: '+7 (391) 555-01-23', inn: '', people: p, demo: 1 }); };
+  $('#demo').onclick = () => { const p = toPeople(detect(IO.text(SAMPLE))); p.forEach(firstFit); go({ name: 'ООО «Пример»', phone: '+7 (391) 555-01-23', inn: '', people: p, demo: 1 }); };
 }
 const tabs = cur => { const c = Co.get(); return `<div class="chd"><div><h1>${esc(c.name)}</h1><p>${pl(c.people.length, 'сотрудник', 'сотрудника', 'сотрудников')}</p></div><div class="row">${c.logo ? `<img src="${c.logo}" alt="Логотип" class="cologo">` : ''}<button class="lnk" data-co="edit">Данные компании</button></div></div><nav class="subs">${[['', 'Сотрудники'], ['import', 'Загрузить список'], ['order', 'Сводный заказ'], ['history', 'Мои заявки']].map(([k, t]) => `<a href="#/company${k ? '/' + k : ''}" class="${k === cur ? 'on' : ''}">${t}</a>`).join('')}</nav>`; };
 
@@ -82,14 +82,15 @@ function companyForm() {
 }
 
 /* ---------- сотрудники ---------- */
+const firstFit = e => ['л', 'з'].forEach(s => setFit(e, s, dress(e, s, 'pop'), 'pop'));
 let PS = { season: new Date().getMonth() > 8 || new Date().getMonth() < 3 ? 'з' : 'л', job: '', q: '', n: 30 };
 /* одевает группу; «из наличия» учитывает, что одну вещь нельзя отдать двоим */
-function dressMany(list, season, mode) {
-  const used = {}, real = OV.stock; const res = [];
-  if (mode === 'now') { OV.stock = { ...real }; }
+function dressMany(list, season, mode, stock) {
+  const real = OV.stock, res = [];
+  if (stock) OV.stock = { ...real };
   for (const e of list) {
-    const f = dress(e, season, mode); res.push([e, f]);
-    if (mode === 'now') for (const it of Object.values(f)) { const o = offer(it); OV.stock[o.z[3]] = qty(o.p, o.z) - 1; }
+    const f = dress(e, season, mode || 'pop', { stock }); res.push([e, f]);
+    if (stock) for (const it of Object.values(f)) { const o = offer(it); OV.stock[o.z[3]] = qty(o.p, o.z) - 1; }
   }
   OV.stock = real; return res;
 }
@@ -97,18 +98,26 @@ function peoplePage() {
   const c = Co.get(), v = document.createElement('div'); v.className = 'wrap page'; view().replaceChildren(v);
   const S = () => PS.season;
   const sel = () => c.people.filter(e => (!PS.job || e.job === PS.job) && (!PS.q || norm(e.name + ' ' + e.pos + ' ' + (e.dept || '')).includes(norm(PS.q))));
+  /* галочка стоит, если так одеты все выбранные; «Свой вариант» – если он надет у всех, у кого есть */
+  const ticks = l => {
+    const at = l.map(e => e.m?.[S()] || {}), m = at[0]?.m, mine = l.filter(e => ownOf(e, S()));
+    return { m: STYLES.includes(m) && at.every(x => x.m === m) ? m : '', st: !!l.length && at.every(x => x.st), own: !!mine.length && mine.every(e => e.m?.[S()]?.m === 'own') };
+  };
   const row = e => {
-    const f = e.fit?.[S()], n = Object.keys(f || {}).length, l = lack(e), ok = n && fitReady(f);
+    const f = e.fit?.[S()], md = e.m?.[S()] || {}, how = [md.st && MODES.now[0], md.m && MODES[md.m][0]].filter(Boolean).join(', '), n = Object.keys(f || {}).length, l = lack(e), ok = n && fitReady(f);
     return `<article class="pc" data-id="${e.id}"><a class="pf" href="#/company/person/${e.id}" aria-label="Одеть: ${esc(e.name)}">${Fig.draw(look(e, f, c.logo))}</a><div class="pi"><a href="#/company/person/${e.id}"><b>${esc(e.name)}</b></a><span>${esc(e.pos)}${e.dept ? ', ' + esc(e.dept) : ''}</span><small>${[e.size && 'одежда ' + e.size, e.height && 'рост ' + e.height, e.shoe && 'обувь ' + e.shoe].filter(Boolean).map(esc).join(', ')}</small>${l.length ? `<button class="warn" data-a="edit">Укажите ${l.join(', ')}</button>` : ''}
-      <div class="pp2">${n ? `<strong>${rub(fitSum(f))}</strong><span class="st ${ok ? 'ok' : 'wait'}">${ok ? 'Всё в наличии' : 'Часть под заказ'}</span>` : '<span class="st wait">Ещё не одет</span>'}</div>
+      <div class="pp2">${n ? `<strong>${rub(fitSum(f))}</strong><span class="st ${ok ? 'ok' : 'wait'}">${ok ? 'Всё в наличии' : 'Часть под заказ'}</span>${how ? `<span class="how${md.m === 'own' ? ' own' : ''}">${how}</span>` : ''}` : '<span class="st wait">Ещё не одет</span>'}</div>
       <div class="pa"><a class="btn sm" href="#/company/person/${e.id}">${n ? 'Переодеть' : 'Одеть'}</a><button class="lnk" data-a="edit">Изменить</button></div></div></article>`;
   };
   const draw = () => {
     const l = sel(), dressed = l.filter(e => Object.keys(e.fit?.[S()] || {}).length), sum = dressed.reduce((a, e) => a + fitSum(e.fit[S()]), 0), jobs = [...new Set(c.people.map(e => e.job))];
     if (!c.people.length) return void (v.innerHTML = tabs('') + `<div class="empty"><h2>Добавьте людей</h2><p>Загрузите таблицу из Excel или Word либо внесите сотрудников по одному.</p><div class="row"><a class="btn big" href="#/company/import">Загрузить список</a><button class="btn big ghost" data-a="new">Добавить одного</button></div></div>`);
-    const m = Object.keys(MODES).map(k => { const r = dressMany(l, S(), k); return [k, r.reduce((a, x) => a + fitSum(x[1]), 0), k === 'now' ? r.reduce((a, [p, f]) => a + lost(p, S(), f).length, 0) : 0]; });
+    const t = ticks(l), all = r => rub(r.reduce((a, x) => a + fitSum(x[1]), 0)), part = k => { const n = l.filter(e => e.m?.[S()]?.m === k).length; return n && n < l.length ? `Сейчас у ${n} из ${l.length}` : MODES[k][1]; };
+    const wh = dressMany(l, S(), t.m, true), no = wh.reduce((a, [p, f]) => a + lost(p, S(), f).length, 0), mine = l.map(e => [e, ownOf(e, S())]).filter(x => x[1]);
+    const boxes = tick('now', t.st, all(wh), no ? `${pl(no, 'вещи', 'вещей', 'вещей')} нет на складе` : MODES.now[1]) + STYLES.map(k => tick(k, t.m === k, all(dressMany(l, S(), k, t.st)), part(k))).join('')
+      + tick('own', t.own, mine.length ? all(mine) : '–', mine.length ? (mine.length < l.length ? `Есть у ${mine.length} из ${l.length}` : MODES.own[1]) : 'Появится, когда поменяете вещь у сотрудника', !mine.length);
     v.innerHTML = tabs('') + `<section class="bulk"><div class="bl"><div class="seg" role="group" aria-label="Сезон">${[['л', 'Лето'], ['з', 'Зима']].map(([k, t]) => `<button data-season="${k}" class="${S() === k ? 'on' : ''}">${t}</button>`).join('')}</div><label class="inl">Кого одеваем<select id="pj">${opts([['', `Всех, ${c.people.length}`], ...jobs.map(j => [j, `${JOBS[j].n}, ${c.people.filter(e => e.job === j).length}`])], PS.job)}</select></label></div>
-        <h2>Одеть ${l.length === c.people.length ? 'всех' : pl(l.length, 'человека', 'человек', 'человек')} одной кнопкой</h2><div class="modes big">${m.map(([k, s, no]) => `<button data-mode="${k}"><span>${MODES[k][0]}</span><b>${rub(s)}</b><small>${no ? `${pl(no, 'вещи', 'вещей', 'вещей')} нет на складе` : MODES[k][1]}</small></button>`).join('')}</div></section>
+        <h2>Одеть ${l.length === c.people.length ? 'всех' : pl(l.length, 'человека', 'человек', 'человек')} одной галочкой</h2><div class="modes big five" role="group" aria-label="Одеть автоматически">${boxes}</div><p class="note">«Из наличия» можно отметить вместе с другой галочкой. Отдельные вещи меняются на странице сотрудника, и набор сохраняется как его свой вариант.</p></section>
       <div class="ptools"><input type="search" id="pq" placeholder="Найти по имени, должности, участку" value="${esc(PS.q)}" aria-label="Поиск сотрудника"><button class="btn ghost" data-a="new">Добавить сотрудника</button><button class="btn ghost" data-a="xls">Скачать список</button></div>
       <div class="people">${l.slice(0, PS.n).map(row).join('') || '<p>Никого не нашлось.</p>'}</div>${l.length > PS.n ? `<div class="more"><button class="btn ghost big" data-a="more">Показать ещё</button></div>` : ''}
       <div class="sticky"><div><small>Одеты ${dressed.length} из ${l.length}, ${S() === 'л' ? 'лето' : 'зима'}</small><b>${rub(sum)}</b></div><a class="btn big" href="#/company/order">Сводный заказ</a></div>`;
@@ -119,7 +128,17 @@ function peoplePage() {
     const b = e.target.closest('button'); if (!b) return; const id = b.closest('[data-id]')?.dataset.id;
     if (b.dataset.co === 'edit') return companyForm();
     if (b.dataset.season) { PS.season = b.dataset.season; draw(); }
-    if (b.dataset.mode) { const r = dressMany(sel(), S(), b.dataset.mode); const before = JSON.stringify(c.people); r.forEach(([p, f]) => p.fit = { ...p.fit, [S()]: f }); save(); toast(`${MODES[b.dataset.mode][0]}: одеты ${pl(r.length, 'человек', 'человека', 'человек')}`, ['Сводный заказ', '#/company/order']); }
+    if (b.dataset.mode) {
+      const k = b.dataset.mode, l = sel(), t = ticks(l); let n = 0, name = MODES.own[0];
+      if (k === 'own' && !t.own) for (const p of l) { const f = ownOf(p, S()); if (f) { setFit(p, S(), f, 'own'); n++; } }
+      else {
+        const x = flipTick(t.own && k === 'own' ? 'own' : t.m, t.st, k); name = [x.st && MODES.now[0], x.m && MODES[x.m][0]].filter(Boolean).join(', ');
+        if (x.m || x.st) for (const [p, f] of dressMany(l, S(), x.m, x.st)) { setFit(p, S(), f, x.m, x.st); n++; }
+        else for (const p of l) p.m = { ...p.m, [S()]: { m: '', st: false } };
+      }
+      save(); $(`.bulk [data-mode="${k}"]`)?.focus({ preventScroll: true });
+      if (n) toast(`${name}: ${plural(n, 'одет', 'одеты', 'одеты')} ${pl(n, 'человек', 'человека', 'человек')}`, ['Сводный заказ', '#/company/order']);
+    }
     if (b.dataset.a === 'new') personForm({ id: '', name: '', pos: '', job: 'worker', sex: 'м', height: '', size: '', shoe: '', glove: '', req: [], fit: {} });
     if (b.dataset.a === 'edit') personForm(c.people.find(x => x.id === id));
     if (b.dataset.a === 'more') { PS.n += 30; draw(); }
@@ -136,9 +155,9 @@ function personForm(e) {
     f.onsubmit = ev => {
       ev.preventDefault(); const old = e.size + e.height + e.shoe + e.glove + e.job + e.sex + (e.req || []).join(), n = readPerson(f, { ...e }); n.pos ||= JOBS[n.job].n;
       const changed = old !== n.size + n.height + n.shoe + n.glove + n.job + n.sex + n.req.join();
-      if (isNew) { n.id = uid(); n.fit ||= {}; for (const s of ['л', 'з']) n.fit[s] ||= dress(n, s, 'pop'); c.people.unshift(n); }
-      else { if (changed) for (const s of ['л', 'з']) if (n.fit?.[s]) n.fit[s] = dress(n, s, 'pop'); c.people = c.people.map(x => x.id === n.id ? n : x); }
-      Co.set(c); closeModal(); if (isNew) location.hash = '#/company/person/' + n.id; else { route(); if (changed) toast('Комплект подобран заново под новые данные'); }
+      if (isNew) { n.id = uid(); n.fit ||= {}; for (const s of ['л', 'з']) n.fit[s] ? refit(n, s) : setFit(n, s, dress(n, s, 'pop'), 'pop'); c.people.unshift(n); }
+      else { if (n.job !== e.job) firstFit(n); else if (changed) for (const s of ['л', 'з']) if (n.fit?.[s]) refit(n, s); c.people = c.people.map(x => x.id === n.id ? n : x); }
+      Co.set(c); closeModal(); if (isNew) location.hash = '#/company/person/' + n.id; else { route(); if (changed) toast('Комплект обновлён под новые данные'); }
     };
     if (!isNew) $('#rm', m).onclick = ev => { const b = ev.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Нажмите ещё раз, чтобы удалить'; return; } c.people = c.people.filter(x => x.id !== e.id); Co.set(c); closeModal(); location.hash = '#/company'; route(); };
   });
@@ -149,13 +168,14 @@ function personPage(id) {
   view().innerHTML = `<div class="wrap page"><div class="phd"><a class="lnk" href="#/company">Все сотрудники</a>${c.people.length > 1 ? `<a class="lnk" href="#/company/person/${nx.id}">Следующий: ${esc(nx.name)}</a>` : ''}</div><h1>${esc(e.name)}</h1><p class="lead">${esc(e.pos)}. ${[e.size && 'Одежда ' + e.size, e.height && 'рост ' + e.height, e.shoe && 'обувь ' + e.shoe, ...(e.req || []).map(r => REQ[r][0].toLowerCase())].filter(Boolean).map(esc).join(', ')}. <button class="lnk" id="ed">Изменить</button></p>${lack(e).length ? `<p class="warnb">Не указано: ${lack(e).join(', ')}. Подбор пока приблизительный.</p>` : ''}<div id="dr"></div>
     <div class="dact"><button class="btn big" id="cart1">Комплект в корзину</button>${same.length ? `<button class="btn big ghost" id="same">Одеть так же: ${esc(JOBS[e.job].n)}, ещё ${same.length}</button>` : ''}<span class="saved" id="sv">Изменения сохраняются сами</span></div><p class="note">Подбор ориентировочный. Сверьте комплект с нормами выдачи и оценкой рисков на вашем предприятии.</p></div>`;
   e.fit ||= {};
-  const keep = (s, f) => { e.fit[s] = f; Co.set(c); };
-  const d = new Dresser($('#dr'), { e, season: PS.season, logo: c.logo, fit: Object.keys(e.fit[PS.season] || {}).length ? e.fit[PS.season] : undefined, mode: Object.keys(e.fit[PS.season] || {}).length ? '' : 'pop', saved: s => Object.keys(e.fit[s] || {}).length ? e.fit[s] : null, onseason: s => PS.season = s, onchange: () => keep(d.season, d.fit) });
-  keep(d.season, d.fit);
+  const keep = () => { setFit(e, d.season, d.fit, d.mode, d.stock); Co.set(c); };
+  const was = s => Object.keys(e.fit[s] || {}).length ? { fit: e.m?.[s]?.m === 'own' && ownOf(e, s) || e.fit[s], mode: e.m?.[s]?.m || '', stock: !!e.m?.[s]?.st } : null;
+  const d = new Dresser($('#dr'), { e, season: PS.season, logo: c.logo, ...(was(PS.season) || { mode: 'pop' }), saved: was, own: { get: s => ownOf(e, s), set: (s, f) => { e.own = { ...e.own, [s]: f }; } }, onseason: s => PS.season = s, onchange: () => keep() });
+  keep();
   $('#ed').onclick = () => personForm(e);
   $('#cart1').onclick = () => { Object.values(d.fit).forEach(it => addCart(it.id, it.z, 1, e.name)); saveCart(); toast('Комплект добавлен в корзину', ['Открыть корзину', '#/cart']); };
   if ($('#same')) $('#same').onclick = () => {
-    let miss = 0; for (const x of same) { const f = {}; for (const [z, it] of Object.entries(d.fit)) { const p = BY.get(it.id), s = sizeFor(p, x); if (s) f[z] = { id: p.id, z: s.z[3] }; else miss++; } x.fit = { ...x.fit, [d.season]: f }; }
+    let miss = 0; for (const x of same) { const f = {}; for (const [z, it] of Object.entries(d.fit)) { const p = BY.get(it.id), s = sizeFor(p, x); if (s) f[z] = { id: p.id, z: s.z[3] }; else miss++; } setFit(x, d.season, f, d.mode, d.stock); }
     Co.set(c); toast(`Одели ещё ${pl(same.length, 'человека', 'человек', 'человек')}${miss ? `. Не нашлось размера: ${pl(miss, 'вещь', 'вещи', 'вещей')}` : ''}`, ['К списку', '#/company']);
   };
 }
@@ -183,9 +203,9 @@ function importPage() {
     if ($('.jm')) $('.jm').onchange = e => { (D.jobs ||= {})[e.target.dataset.pos] = e.target.value; };
     $('#bk').onclick = start;
     $('#go').onclick = () => {
-      const c = Co.get(), add = toPeople(D); add.forEach(e => { if (D.jobs?.[e.pos]) e.job = D.jobs[e.pos]; e.fit = { 'л': dress(e, 'л', 'pop'), 'з': dress(e, 'з', 'pop') }; });
+      const c = Co.get(), add = toPeople(D); add.forEach(e => { if (D.jobs?.[e.pos]) e.job = D.jobs[e.pos]; firstFit(e); });
       const key = e => norm(e.name + e.pos), old = new Map(c.people.map(e => [key(e), e])); let upd = 0;
-      for (const e of add) { const o = old.get(key(e)); if (o && !/\d$/.test(e.name)) { Object.assign(o, { ...e, id: o.id }); upd++; } else c.people.push(e); }
+      for (const e of add) { const o = old.get(key(e)); if (o && !/\d$/.test(e.name)) { const same = o.job === e.job && o.fit, { fit, m, ...data } = e; Object.assign(o, data, { id: o.id }); if (same) ['л', 'з'].forEach(s => o.fit[s] && refit(o, s)); else Object.assign(o, { fit, m }); upd++; } else c.people.push(e); }
       Co.set(c); location.hash = '#/company'; toast(`Добавлено: ${add.length - upd}${upd ? `, обновлено: ${upd}` : ''}. Всем подобран комплект`);
     };
   };
